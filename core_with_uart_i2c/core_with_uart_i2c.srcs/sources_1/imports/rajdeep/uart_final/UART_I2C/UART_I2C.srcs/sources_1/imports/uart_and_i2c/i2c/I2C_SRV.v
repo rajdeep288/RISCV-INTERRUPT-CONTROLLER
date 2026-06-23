@@ -1,0 +1,138 @@
+module I2C_SRV(
+    input wire clk, //OK
+    input wire resetb, //OK
+
+    input  wire             wready, //OK
+    output wire             wvalid, //OK
+    input  wire     [31: 0] waddr,  //OK
+    input  wire     [31: 0] wdata,  //OK
+    input  wire     [ 3: 0] wstrb,  //OK
+
+    input  wire             rready, //OK
+    output wire             rvalid, //OK
+    input  wire     [31: 0] raddr,  //OK
+    output wire             rresp,  //OK
+    output wire     [31: 0] rdata,  //OK
+    output wire             i2c_interrupt,   //OK
+
+    output wire            sda, // TX not used in this module
+    input  wire            scl  // RX not used in this module;
+);
+
+    wire hsel;
+    wire [31:0] haddr;
+    wire [31:0] hwdata;
+    wire        hwrite;
+    wire [1:0]  htrans;
+    reg         hreadyin;
+    wire        hreadyout;
+    wire [31:0] hrdata;
+    wire       hresp_n;
+    reg         READYOUT_PREV;
+    reg         rready_delayed;
+    reg         rready_delay;
+    reg         hreadyout_prev;
+    reg         wready_delay;
+    reg         wready_delayed;
+ reg [1:0] state;
+ localparam IDLE = 2'b00, READ = 2'b01, WRITE = 2'b10;
+
+
+
+    // Control FSM
+    always @(posedge clk or negedge resetb) begin
+        if (!resetb) state <= IDLE;
+        else case (state)
+            IDLE: begin
+                    if (wready) state <= WRITE;        // Write has priority
+                    else if (rready) state <= READ;
+                    end     
+            // WRITE: if (hready) state <= IDLE;
+            // READ:  if (hready) state <= IDLE;
+            WRITE:begin 
+            if (wvalid && wready) state <= IDLE;
+            //else state <= IDLE; 
+            end
+                
+            READ:begin
+              if (rvalid && rready_delay) state <= IDLE;
+              end
+            default: state <= IDLE; // Default case to handle unexpected states
+        endcase
+    end
+
+
+ 
+     assign hsel = ((state == WRITE && waddr[31:28] == 4'hb) ||
+               (state == READ  && raddr[31:28] == 4'hb)); // Select the UART address range (0xA0000000 to 0xAFFFFFFF)
+               
+    assign htrans = (state != IDLE) ? 2'b10 : 2'b00; // NONSEQ when active
+    assign rresp = ~hresp_n; // Invert the response signal
+    assign haddr = (state == WRITE) ? waddr :
+               (state == READ)  ? raddr : 32'h0;
+    assign hwdata = wdata;
+    assign rdata  = hrdata;
+    assign hwrite = (state == WRITE);
+    assign rvalid = hreadyout & ~hreadyout_prev & rready;
+    assign wvalid = hreadyout & ~hreadyout_prev & wready;
+
+    always @(posedge clk or negedge resetb )begin
+        if(wready) hreadyin <= wready & ~wready_delay;
+        else if(rready) hreadyin <= rready & ~rready_delay;
+        else hreadyin <= 1'b0;
+    end
+
+
+    always @(posedge clk or negedge resetb) begin
+        if(!resetb)
+            hreadyout_prev <= 1'b0;           
+        else hreadyout_prev <= hreadyout;
+    end
+    
+    always @(posedge clk or negedge resetb)begin
+    wready_delayed <= wready;
+    end
+    
+    
+    always @(posedge clk or negedge resetb)begin
+    wready_delay <= wready_delayed;
+    end
+    
+    
+    always @(posedge clk or negedge resetb)begin
+    rready_delayed <= rready;
+    end
+    
+    
+    always @(posedge clk or negedge resetb)begin
+    rready_delay <= rready_delayed;
+    end
+      
+    
+
+
+
+complete_system_module #(
+    .data_size(32),
+    .addr_size(32),
+    .in_clk_freq(50000000),
+    .in_bus_freq(400000)
+) u_i2c_ahb_wrapper (
+    .HSEL(hsel), 
+    .HCLK(clk),
+    .HRESETn(resetb),
+    .HRESP(hresp_n),
+    .HREADYOUT(hreadyout),
+    .HREADYIN(hreadyin),
+    .HWDATA(hwdata),
+    .HRDATA(hrdata),
+    .HTRANS(htrans), 
+    .HWRITE(hwrite),
+    .HADDR(haddr),
+//    .permission_to_run(3'b001), 
+    .sda(sda), // TX not used in this module
+    .scl(), // RX not used in this module
+    .i2c_interrupt(i2c_interrupt)  // Interrupt not used in this module
+);
+
+endmodule

@@ -1,0 +1,22 @@
+# Vivado Ignore Files
+*.jou
+*.log
+*.str
+*.zip
+*.wdb
+*.wcfg
+
+# Ignore Vivado generated directories
+.Xil/
+*.cache/
+*.hw/
+*.ip_user_files/
+*.sim/
+
+# Keep Vivado project and source files
+!*.xpr
+!*.srcs/
+
+# OS generated files
+.DS_Store
+Thumbs.db
